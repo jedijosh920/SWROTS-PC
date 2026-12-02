@@ -1,0 +1,154 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "repo": "jedijosh920/SWROTS-PC",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Star Wars: Episode III - Revenge of the Sith Xbox disc image (.iso), North American (USA) release.",
+      "help": "An XISO or a full disc image. Only the USA release is supported.",
+      "formats": [{ "type": "file", "extensions": ["iso", "xiso"] }],
+      "check": { "xdvdfs": "default.xbe" }
+    }
+  ],
+  "start": { "program": ["swrots.exe"] },
+  "prepare": {
+    "program": ["swrots.exe"],
+    "args": ["--prepare", "--install={input:game}"],
+    "label": "Game files from your disc (about 2.5 GB)",
+    "done": ["{install}/GameData/default.xbe"],
+    "keeps_copy": true
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{install}/settings.ini" }]
+    }
+  ],
+  "saves": ["{install}/saves"],
+  "folders": {
+    "game": [{ "path": "{install}/GameData" }],
+    "saves": [{ "path": "{install}/saves" }],
+    "logs": [{ "path": "{install}/logs" }],
+    "mods": [{ "path": "{install}/mods" }]
+  },
+  "settings": [
+    {
+      "id": "window", "label": "Window", "group": "Display",
+      "help": "Fullscreen is a borderless window covering the main monitor.",
+      "choices": [
+        { "label": "Windowed", "set": { "Display/Fullscreen": "0" } },
+        { "label": "Fullscreen", "set": { "Display/Fullscreen": "1" } }
+      ],
+      "defaults": { "Display/Fullscreen": "0" }
+    },
+    {
+      "id": "window_size", "label": "Window size", "group": "Display",
+      "help": "The size of the game's window when it isn't fullscreen.",
+      "choices": [
+        { "label": "1280 x 720", "set": { "Display/Width": "1280", "Display/Height": "720" } },
+        { "label": "1600 x 900", "set": { "Display/Width": "1600", "Display/Height": "900" } },
+        { "label": "1920 x 1080", "set": { "Display/Width": "1920", "Display/Height": "1080" } },
+        { "label": "2560 x 1440", "set": { "Display/Width": "2560", "Display/Height": "1440" } }
+      ],
+      "defaults": { "Display/Width": "1280", "Display/Height": "720" },
+      "when": { "Display/Fullscreen": "0" }
+    },
+    {
+      "id": "vsync", "label": "V-Sync", "group": "Display",
+      "help": "Waits for the screen's refresh: no tearing.",
+      "choices": [
+        { "label": "Off", "set": { "Display/VSync": "0" } },
+        { "label": "On", "set": { "Display/VSync": "1" } }
+      ],
+      "defaults": { "Display/VSync": "0" }
+    },
+    {
+      "id": "stretch", "label": "Fill the window", "group": "Display",
+      "help": "On stretches the picture to the window instead of adding black bars.",
+      "choices": [
+        { "label": "Off", "set": { "Display/Stretch": "0" } },
+        { "label": "On", "set": { "Display/Stretch": "1" } }
+      ],
+      "defaults": { "Display/Stretch": "0" }
+    },
+    {
+      "id": "resolution", "label": "Resolution", "group": "Graphics",
+      "help": "What the game draws at, in steps of the Xbox's 480p. Automatic fits your window or screen.",
+      "choices": [
+        { "label": "Automatic", "set": { "Graphics/ResolutionScale": "0" } },
+        { "label": "480p (original)", "set": { "Graphics/ResolutionScale": "1" } },
+        { "label": "960p", "set": { "Graphics/ResolutionScale": "2" } },
+        { "label": "1440p", "set": { "Graphics/ResolutionScale": "3" } },
+        { "label": "2400p (for 4K screens)", "set": { "Graphics/ResolutionScale": "5" } }
+      ],
+      "defaults": { "Graphics/ResolutionScale": "0" }
+    },
+    {
+      "id": "widescreen", "label": "Screen shape", "group": "Graphics",
+      "help": "16:9 is the game's own widescreen mode; 4:3 adds bars at the sides.",
+      "choices": [
+        { "label": "16:9", "set": { "Graphics/Widescreen": "1" } },
+        { "label": "4:3", "set": { "Graphics/Widescreen": "0" } }
+      ],
+      "defaults": { "Graphics/Widescreen": "1" }
+    },
+    {
+      "id": "anisotropy", "label": "Texture filtering", "group": "Graphics",
+      "help": "Keeps textures sharp at shallow angles. Costs next to nothing.",
+      "choices": [
+        { "label": "Off", "set": { "Graphics/Anisotropy": "1" } },
+        { "label": "4x", "set": { "Graphics/Anisotropy": "4" } },
+        { "label": "8x", "set": { "Graphics/Anisotropy": "8" } },
+        { "label": "16x", "set": { "Graphics/Anisotropy": "16" } }
+      ],
+      "defaults": { "Graphics/Anisotropy": "16" }
+    },
+    {
+      "id": "bloom", "label": "Bloom", "group": "Graphics",
+      "help": "The game's soft glow around bright areas. Off gives a sharper, flatter picture.",
+      "choices": [
+        { "label": "On", "set": { "Graphics/Bloom": "1" } },
+        { "label": "Off", "set": { "Graphics/Bloom": "0" } }
+      ],
+      "defaults": { "Graphics/Bloom": "1" }
+    },
+    {
+      "id": "fps", "label": "Frame rate", "group": "Game",
+      "help": "30 as on the Xbox. 60 is experimental: some of the game's logic is timed for 30.",
+      "choices": [
+        { "label": "30 (original)", "set": { "Game/FpsLimit": "30" } },
+        { "label": "60 (experimental)", "set": { "Game/FpsLimit": "60" } }
+      ],
+      "defaults": { "Game/FpsLimit": "30" }
+    },
+    {
+      "id": "prompts", "label": "Button prompts", "group": "Game",
+      "help": "The buttons shown on screen. Automatic follows the keyboard or the controller, whichever was used last.",
+      "choices": [
+        { "label": "Automatic", "set": { "Controls/ButtonPrompts": "Auto" } },
+        { "label": "Keyboard", "set": { "Controls/ButtonPrompts": "Keyboard" } },
+        { "label": "Controller", "set": { "Controls/ButtonPrompts": "Controller" } }
+      ],
+      "defaults": { "Controls/ButtonPrompts": "Auto" }
+    },
+    {
+      "id": "coop", "label": "Co-op", "group": "Game",
+      "help": "A second player with a controller in the story missions. Also in the pause menu (Cooperative Mod).",
+      "choices": [
+        { "label": "Off", "set": { "Coop/Enabled": "0" } },
+        { "label": "On", "set": { "Coop/Enabled": "1" } }
+      ],
+      "defaults": { "Coop/Enabled": "0" }
+    }
+  ],
+  "actions": [
+    { "id": "saves", "label": "Saves", "help": "Your save games.", "open": "saves" },
+    { "id": "mods", "label": "Mods", "help": "Loose-file mods, custom characters, maps and missions.", "open": "mods" },
+    { "id": "logs", "label": "Logs", "help": "swrots.log, to attach when reporting a problem.", "open": "logs" }
+  ],
+  "system": {
+    "windows": { "version": "10.0.17134", "graphics": { "d3d9": "9" } }
+  }
+}
