@@ -34,6 +34,7 @@ struct Progress {
     std::atomic<uint64_t> done = 0, total = 0;
     std::atomic<bool> cancel = false, finished = false;
     bool ok = false;
+    bool wrongImage = false; // `error` is about the image the player chose, not this PC (--prepare: wrong-input)
     std::wstring error;
 
     void SetStatus(const std::wstring& s)
@@ -298,6 +299,7 @@ std::wstring UnpackArchive(const std::wstring& archive, const std::wstring& dir,
     if (!RunTar(L"-tvf \"" + archive + L"\"", &listing, p, nullptr)) {
         if (!p.cancel)
             p.error = L"Could not read the archive. Unpack it yourself and choose the .iso inside.";
+        p.wrongImage = !p.cancel;
         return {};
     }
     // bsdtar -tv: "mode links uid gid size month day year|time name"
@@ -331,12 +333,15 @@ std::wstring UnpackArchive(const std::wstring& archive, const std::wstring& dir,
     }
     if (name.empty()) {
         p.error = L"The archive does not contain an .iso disc image.";
+        p.wrongImage = true;
         return {};
     }
     std::wstring wname(name.begin(), name.end());
     if (!ArchiveImageIsXbox(archive, wname, p)) {
-        if (!p.cancel)
+        if (!p.cancel) {
             p.error = L"The disc image in this archive is not an Xbox disc.";
+            p.wrongImage = true;
+        }
         return {};
     }
     std::wstring out = dir + L"\\" + wname;
@@ -467,6 +472,7 @@ bool ExtractIso(const std::wstring& image, const std::wstring& target, Progress&
     std::vector<IsoFile> files;
     if (!iso.Open(image) || !iso.List(files)) {
         p.error = L"This file is not an Xbox disc image.";
+        p.wrongImage = true;
         return false;
     }
     // The game itself, checked before any file is copied.
@@ -476,11 +482,13 @@ bool ExtractIso(const std::wstring& image, const std::wstring& target, Progress&
     std::vector<uint8_t> xbeBytes;
     if (xbe == files.end() || !iso.ReadFileData(*xbe, xbeBytes)) {
         p.error = L"The disc image does not contain the game (no default.xbe).";
+        p.wrongImage = true;
         return false;
     }
     if (Md5Hex(xbeBytes.data(), xbeBytes.size()) != game::kRetailMd5) {
         p.error = L"This disc image is a different version of the game. Only the North American (USA) "
                   L"release is supported.";
+        p.wrongImage = true;
         return false;
     }
     uint64_t total = 0;
@@ -562,6 +570,73 @@ std::wstring ChooseImage()
     return GetOpenFileNameW(&ofn) ? std::wstring(file) : std::wstring();
 }
 
+// Copies the game files from `image` (a disc image, or an archive containing one) into `gameData`,
+// through GameData.partial so that a setup cut short never looks finished. Sets p.ok, or p.error.
+void InstallFiles(const std::wstring& exeDir, const std::wstring& gameData, const std::wstring& image, Progress& p)
+{
+    const std::wstring partial = gameData + L".partial", unpackDir = exeDir + L"\\cache\\setup";
+    DeleteTree(partial);
+    std::wstring iso = image;
+    if (!EndsWith(image, L".iso") && !EndsWith(image, L".xiso")) {
+        CreateDirectoryW((exeDir + L"\\cache").c_str(), nullptr);
+        iso = UnpackArchive(image, unpackDir, p);
+        if (iso.empty())
+            return;
+    }
+    if (!ExtractIso(iso, partial, p))
+        return;
+    p.SetStatus(L"Checking the game files...");
+    XbeFile xbe;
+    std::string error;
+    if (!xbe.Load(partial + L"\\default.xbe", error)) {
+        p.error = L"The disc image does not contain the game (no default.xbe).";
+        p.wrongImage = true;
+        return;
+    }
+    if (xbe.Md5Hex() != game::kRetailMd5) {
+        p.error = L"This disc image is a different version of the game. Only the North American (USA) "
+                  L"release is supported.";
+        p.wrongImage = true;
+        return;
+    }
+    p.ok = MoveFileExW(partial.c_str(), gameData.c_str(), 0) != 0;
+    if (!p.ok)
+        p.error = L"Could not create " + gameData;
+}
+
+// The game's own icon (swrots.ico, for the window and the shortcuts), from its executable.
+void WriteGameIcon(const std::wstring& exeDir, const std::wstring& gameData)
+{
+    XbeFile xbe;
+    std::string error;
+    if (xbe.Load(gameData + L"\\default.xbe", error))
+        WriteIconFile(xbe, exeDir + L"\\swrots.ico");
+}
+
+// --- Windowless setup (--prepare) ---------------------------------------------------------------
+
+// A line for whoever started --prepare (a launcher reads them from standard output): UTF-8.
+void PrintLine(const std::wstring& line)
+{
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!out || out == INVALID_HANDLE_VALUE)
+        return;
+    std::string text(size_t(WideCharToMultiByte(CP_UTF8, 0, line.c_str(), int(line.size()), nullptr, 0, nullptr, nullptr)), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, line.c_str(), int(line.size()), text.data(), int(text.size()), nullptr, nullptr);
+    text += "\n";
+    DWORD written = 0;
+    WriteFile(out, text.data(), DWORD(text.size()), &written, nullptr);
+    FlushFileBuffers(out);
+}
+
+void PrintProgress(double fraction, const std::wstring& status)
+{
+    wchar_t number[16];
+    swprintf_s(number, L"%.3f", std::clamp(fraction, 0.0, 1.0));
+    // One line: the status's first line ("Copying game files..." without the file name).
+    PrintLine(L"progress " + std::wstring(number) + L" " + status.substr(0, status.find(L'\n')));
+}
+
 } // namespace
 
 bool EnsureGameData(const std::wstring& exeDir, const std::wstring& gameData, const std::wstring& imagePath)
@@ -595,33 +670,7 @@ bool EnsureGameData(const std::wstring& exeDir, const std::wstring& gameData, co
 
     const std::wstring partial = gameData + L".partial", unpackDir = exeDir + L"\\cache\\setup";
     Progress p;
-    RunWithProgress(p, [&] {
-        DeleteTree(partial);
-        std::wstring iso = image;
-        if (!EndsWith(image, L".iso") && !EndsWith(image, L".xiso")) {
-            CreateDirectoryW((exeDir + L"\\cache").c_str(), nullptr);
-            iso = UnpackArchive(image, unpackDir, p);
-            if (iso.empty())
-                return;
-        }
-        if (!ExtractIso(iso, partial, p))
-            return;
-        p.SetStatus(L"Checking the game files...");
-        XbeFile xbe;
-        std::string error;
-        if (!xbe.Load(partial + L"\\default.xbe", error)) {
-            p.error = L"The disc image does not contain the game (no default.xbe).";
-            return;
-        }
-        if (xbe.Md5Hex() != game::kRetailMd5) {
-            p.error = L"This disc image is a different version of the game. Only the North American (USA) "
-                      L"release is supported.";
-            return;
-        }
-        p.ok = MoveFileExW(partial.c_str(), gameData.c_str(), 0) != 0;
-        if (!p.ok)
-            p.error = L"Could not create " + gameData;
-    });
+    RunWithProgress(p, [&] { InstallFiles(exeDir, gameData, image, p); });
     DeleteTree(unpackDir);
     if (!p.ok) {
         DeleteTree(partial);
@@ -633,11 +682,8 @@ bool EnsureGameData(const std::wstring& exeDir, const std::wstring& gameData, co
     LOG_INFO("Setup: game files installed");
 
     // The game's own icon for shortcuts, and the shortcuts themselves.
-    XbeFile xbe;
-    std::string error;
+    WriteGameIcon(exeDir, gameData);
     const std::wstring icon = exeDir + L"\\swrots.ico";
-    if (xbe.Load(gameData + L"\\default.xbe", error))
-        WriteIconFile(xbe, icon);
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -647,6 +693,68 @@ bool EnsureGameData(const std::wstring& exeDir, const std::wstring& gameData, co
         CreateShortcut(FOLDERID_Desktop, exe, exeDir, icon);
     CoUninitialize();
     return true;
+}
+
+int PrepareGameData(const std::wstring& exeDir, const std::wstring& gameData, const std::wstring& imagePath)
+{
+    // A run that was stopped (a launcher ends the whole process) leaves these behind: start clean.
+    const std::wstring partial = gameData + L".partial", unpackDir = exeDir + L"\\cache\\setup";
+    DeleteTree(partial);
+    DeleteTree(unpackDir);
+
+    if (Exists(gameData + L"\\default.xbe")) {
+        if (!Exists(exeDir + L"\\swrots.ico"))
+            WriteGameIcon(exeDir, gameData);
+        LOG_INFO("Setup (--prepare): the game files are already installed");
+        PrintLine(L"progress 1 Already built");
+        return 0;
+    }
+    if (imagePath.empty()) {
+        PrintLine(L"The game files are not installed yet. Choose your disc image to set the game up.");
+        return 1;
+    }
+    if (Exists(gameData) && !RemoveDirectoryW(gameData.c_str())) {
+        PrintLine(L"The folder " + gameData + L" exists but does not contain the game. Move or delete it, then set the "
+                  L"game up again.");
+        return 1;
+    }
+    LOG_INFO("Setup (--prepare): installing game files from %ls", imagePath.c_str());
+
+    Progress p;
+    std::thread worker([&] {
+        InstallFiles(exeDir, gameData, imagePath, p);
+        p.finished = true;
+    });
+    std::wstring last;
+    ULONGLONG lastTime = 0;
+    while (!p.finished) {
+        Sleep(200);
+        std::wstring status;
+        {
+            std::lock_guard<std::mutex> g(p.lock);
+            status = p.status;
+        }
+        const uint64_t total = p.total, done = p.done;
+        // A line when the step changes, and every few seconds while files are copied.
+        if (status != last || GetTickCount64() - lastTime >= 2000) {
+            PrintProgress(total ? 0.99 * double(done) / double(total) : 0.0, status);
+            last = status;
+            lastTime = GetTickCount64();
+        }
+    }
+    worker.join();
+    DeleteTree(unpackDir);
+    if (!p.ok) {
+        DeleteTree(partial);
+        LOG_WARN("Setup (--prepare) did not finish: %ls", p.error.c_str());
+        // The reason last, in words the player can act on.
+        PrintLine(p.wrongImage ? L"wrong-input game " + p.error : L"Setup could not finish. " + p.error);
+        return 1;
+    }
+    WriteGameIcon(exeDir, gameData);
+    LOG_INFO("Setup (--prepare): game files installed");
+    PrintLine(L"progress 1 Game files installed");
+    return 0;
 }
 
 } // namespace swrots
