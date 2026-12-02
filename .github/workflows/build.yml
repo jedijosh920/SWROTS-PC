@@ -45,7 +45,7 @@ jobs:
           $name = if ($env:GITHUB_REF_TYPE -eq 'tag') { "SWROTS-PC-$env:GITHUB_REF_NAME" } else { "SWROTS-PC-$($env:GITHUB_SHA.Substring(0,7))" }
           $dir = "package/$name"
           New-Item -ItemType Directory -Force $dir | Out-Null
-          Copy-Item build/bin/swrots.exe, build/bin/core.dll, README.md, CHANGELOG.md, LICENSE, THIRD_PARTY_NOTICES.md $dir
+          Copy-Item build/bin/swrots.exe, build/bin/core.dll, recomplauncher.json, README.md, CHANGELOG.md, LICENSE, THIRD_PARTY_NOTICES.md $dir
           Copy-Item -Recurse docs "$dir/docs"
           Compress-Archive -Path "$dir/*" -DestinationPath "package/$name.zip"
           "PACKAGE=$name" >> $env:GITHUB_ENV
