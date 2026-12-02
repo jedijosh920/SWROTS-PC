@@ -16,4 +16,10 @@ namespace swrots {
 // cancelled or setup failed (after telling them why).
 bool EnsureGameData(const std::wstring& exeDir, const std::wstring& gameData, const std::wstring& imagePath);
 
+// The same setup without a window or questions, for launchers (`swrots.exe --prepare --install=<image>`):
+// prints `progress <0-1> <text>` lines on standard output, `progress 1 Already built` when GameData is
+// already installed (the image is then not needed), and `wrong-input game <reason>` when the image is not the
+// supported release. Returns the process exit code: 0 when the game files are installed.
+int PrepareGameData(const std::wstring& exeDir, const std::wstring& gameData, const std::wstring& imagePath);
+
 } // namespace swrots

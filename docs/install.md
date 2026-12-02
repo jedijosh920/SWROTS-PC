@@ -15,6 +15,15 @@ You need your own copy of *Star Wars: Episode III - Revenge of the Sith* for the
 
 The game then starts. From the command line, `swrots.exe --install <image>` skips the file dialog.
 
+## RecompLauncher
+
+Releases include a `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can install
+the game: pick your disc image on its setup screen, and it installs the game files, shows the main
+[settings](settings.md) on the game's page and backs up `saves\`. Its setup step is
+`swrots.exe --prepare --install=<image>`: the same setup as above, without a window or questions (no
+shortcuts are created), writing its progress to standard output and its log to `logs\setup.log`. It
+does nothing when `GameData\` is already installed, and exits without starting the game.
+
 To reinstall, delete the `GameData` folder. Saves (`saves\`), settings (`settings.ini`, `controls.ini`)
 and mods (`mods\`) are kept.
 

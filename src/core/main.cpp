@@ -236,6 +236,31 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
     std::wstring exeDir = ExeDirectory();
+    // The disc image to install from: `--install <image>` or `--install=<image>`.
+    std::wstring installImage;
+    bool prepare = false;
+    {
+        int argc = 0;
+        LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        for (int i = 1; argv && i < argc; ++i) {
+            if (wcscmp(argv[i], L"--install") == 0 && i + 1 < argc)
+                installImage = argv[++i];
+            else if (wcsncmp(argv[i], L"--install=", 10) == 0)
+                installImage = argv[i] + 10;
+            else if (wcscmp(argv[i], L"--prepare") == 0)
+                prepare = true;
+        }
+        LocalFree(argv);
+    }
+    // `--prepare`: the first-run setup without a window or questions, for launchers (RecompLauncher's setup
+    // step): installs GameData\ from the image and exits, without starting the game. Its own log, so the
+    // game's swrots.log and swrots.previous.log are kept.
+    if (prepare) {
+        CreateDirectoryW((exeDir + L"\\logs").c_str(), nullptr);
+        LogInit((exeDir + L"\\logs\\setup.log").c_str(), false);
+        LOG_INFO("SWROTS-PC %s setup (--prepare)", SWROTS_VERSION);
+        ExitProcess(UINT(PrepareGameData(exeDir, exeDir + L"\\GameData", installImage)));
+    }
     // Everything lives next to the executable: settings.ini (player settings,
     // plus optional [Mods] and [Debug] sections), the game data extracted from
     // the disc, saves, cache and mods.
@@ -259,13 +284,6 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
 
     // First run: install the game files from the player's disc image
     // (`swrots.exe --install <image>` preselects it).
-    std::wstring installImage;
-    int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    for (int i = 1; argv && i + 1 < argc; ++i)
-        if (wcscmp(argv[i], L"--install") == 0)
-            installImage = argv[i + 1];
-    LocalFree(argv);
     if (!EnsureGameData(exeDir, exeDir + L"\\GameData", installImage))
         ExitProcess(0);
 
